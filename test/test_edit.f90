@@ -1,11 +1,13 @@
 program test_edit
     !! The edit list renders the same geometry at full resolution and on a
     !! proxy, undo and redo move through it, tonal steps stay inside their
-    !! selection, and exports never replace a file.
+    !! selection, exports never replace a file, and a batch recipe turns,
+    !! flips, limits the size and repeats edits in proportion to each photo.
     use iso_fortran_env, only: int8
     use fortpix, only: to_byte, u8, MASK_REPLACE
     use photo_edit
     use photo_export, only: export_name
+    use photo_batch, only: batch_t, batch_render
     implicit none
     integer(int8), allocatable :: src(:, :, :), half(:, :, :), full(:, :, :), proxy(:, :, :)
     type(edit_t) :: e
@@ -87,9 +89,63 @@ program test_edit
     call check(export_name('/p/photo.jpg', 'png', first) == '/p/photo-edited-2.png', 'existing export kept')
     call check(export_name('/p.d/scan', 'jpg', none) == '/p.d/scan-edited.jpg', 'name without extension')
 
+    call test_batch()
+
     if (failures > 0) error stop 'edit tests failed'
     print '(a)', 'edit tests passed'
 contains
+    subroutine test_batch()
+        !! A 4 x 2 photo whose pixel (x, y) holds (10 x, 10 y, 0).
+        integer(int8) :: p(3, 4, 2)
+        integer(int8), allocatable :: out(:, :, :)
+        type(batch_t) :: b
+        type(edit_t) :: doc
+        type(step_t) :: st
+        integer :: i, j
+        do j = 1, 2
+            do i = 1, 4
+                p(:, i, j) = to_byte([10 * i, 10 * j, 0])
+            end do
+        end do
+        b%turns = 1
+        call batch_render(b, doc, p, out)
+        ! Clockwise: the top-left pixel goes to the top right, the bottom-left
+        ! one to the top left.
+        call check(size(out, 2) == 2 .and. size(out, 3) == 4, 'batch turn swaps the sides')
+        call check(all(u8(out(1:2, 2, 1)) == [10, 10]) .and. all(u8(out(1:2, 1, 1)) == [10, 20]), &
+            'batch turn is clockwise')
+        b%flip = .true.
+        call batch_render(b, doc, p, out)
+        call check(all(u8(out(1:2, 1, 1)) == [10, 10]), 'batch flips after turning')
+        b = batch_t()
+        b%longest = 2
+        call batch_render(b, doc, p, out)
+        call check(size(out, 2) == 2 .and. size(out, 3) == 1, 'batch limits the longer side')
+        b%longest = 8
+        call batch_render(b, doc, p, out)
+        call check(size(out, 2) == 4 .and. size(out, 3) == 2, 'batch keeps smaller photos')
+        ! Edits made on an 8 x 4 photo: the left half, then 4 x 2 pixels. On
+        ! the 4 x 2 photo they give its left half at 2 x 1 pixels.
+        call edit_reset(doc, 8, 4)
+        st = new_step(STEP_CROP)
+        st%x0 = 0.0
+        st%y0 = 0.0
+        st%x1 = 0.5
+        st%y1 = 1.0
+        call edit_push(doc, st)
+        st = new_step(STEP_RESIZE)
+        st%width = 4
+        st%height = 2
+        call edit_push(doc, st)
+        b = batch_t()
+        b%edits = .true.
+        call batch_render(b, doc, p, out)
+        call check(size(out, 2) == 2 .and. size(out, 3) == 1, 'batch edits follow the photo size')
+        b%edits = .false.
+        call batch_render(b, doc, p, out)
+        call check(all(out == p), 'batch without changes keeps the photo')
+    end subroutine test_batch
+
     logical function none(path)
         character(*), intent(in) :: path
         none = len(path) < 0

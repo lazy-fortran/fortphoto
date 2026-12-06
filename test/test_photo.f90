@@ -1,13 +1,15 @@
 program test_photo
     !! Layout arithmetic worked out by hand, the rendered page against it,
-    !! quarter turns, EXIF orientation parsing and applying, and decoding of
-    !! small JPEG and PNG files that the test writes itself.
+    !! quarter turns, EXIF orientation parsing and applying, decoding of small
+    !! JPEG and PNG files that the test writes itself, the EXIF preview used
+    !! as thumbnail, and selecting photos in the folder view.
     use iso_fortran_env, only: int8
     use fortimg, only: fortimg_image_t => image_t, png_encode
     use photo_layout, only: layout_t, layout_compute, layout_render, rotate_cw, &
         layout_offset_by, MODE_FILL, MODE_FIT
     use photo_image, only: image_t, image_load, image_orient, exif_orientation, &
-        image_shrink, image_glob
+        image_shrink, image_glob, image_thumbnail, exif_thumbnail
+    use photo_browse, only: browse_select
     implicit none
 
     integer :: failures = 0
@@ -18,6 +20,8 @@ program test_photo
     call test_rotate()
     call test_exif()
     call test_decode()
+    call test_thumbnail()
+    call test_select()
 
     if (failures > 0) then
         print '(i0,a)', failures, " photo checks failed"
@@ -211,6 +215,80 @@ contains
             trim(names(2)) == dir // "/grey-16x8.jpg" .and. &
             trim(names(3)) == dir // "/rgb-2x2.png", "sorted paths of the photos")
     end subroutine test_decode
+
+    subroutine test_thumbnail()
+        !! A 16 x 8 JPEG whose EXIF IFD1 holds an 8 x 8 preview: the preview is
+        !! found and used; without it the photo itself is shrunk.
+        character(*), parameter :: dir = "build/test_photo_files"
+        integer(int8), allocatable :: thumb(:), app1(:), jpeg(:)
+        type(image_t) :: img
+        character(len=:), allocatable :: msg
+        integer :: first, last, n
+        thumb = grey_jpeg_8x8()
+        n = size(thumb)
+        ! TIFF: header, IFD0 without entries pointing to IFD1 at 14, IFD1 with
+        ! the preview's offset (44) and length, then the preview.
+        app1 = b([255, 225, (2 + 6 + 44 + n) / 256, mod(2 + 6 + 44 + n, 256), &
+            69, 120, 105, 102, 0, 0, &
+            73, 73, 42, 0, 8, 0, 0, 0, &
+            0, 0, 14, 0, 0, 0, &
+            2, 0, 1, 2, 4, 0, 1, 0, 0, 0, 44, 0, 0, 0, &
+            2, 2, 4, 0, 1, 0, 0, 0, n, 0, 0, 0, 0, 0, 0, 0])
+        jpeg = [b([255, 216]), app1, thumb, grey_jpeg_tail()]
+        call exif_thumbnail(jpeg, first, last)
+        call check(first == 3 + size(app1) .and. last == 2 + size(app1) + n, &
+            "EXIF preview located in IFD1")
+        call write_file(dir // "/with-preview.jpg", jpeg)
+        call image_thumbnail(dir // "/with-preview.jpg", 16, img, msg)
+        call check(len(msg) == 0 .and. img%width == 8 .and. img%height == 8, &
+            "the EXIF preview is the thumbnail")
+        call exif_thumbnail(grey_jpeg(), first, last)
+        call check(last < first, "no preview without EXIF")
+        call write_file(dir // "/without-preview.jpg", grey_jpeg())
+        call image_thumbnail(dir // "/without-preview.jpg", 16, img, msg)
+        call check(len(msg) == 0 .and. img%width == 16 .and. img%height == 8, &
+            "without a preview the photo is the thumbnail")
+    end subroutine test_thumbnail
+
+    subroutine test_select()
+        !! Click, Ctrl+click and Shift+click as in a file manager.
+        logical :: chosen(6)
+        integer :: anchor
+        chosen = .false.
+        anchor = 0
+        call browse_select(chosen, anchor, 2, .false., .false.)
+        call check(count(chosen) == 1 .and. chosen(2) .and. anchor == 2, "click chooses one")
+        call browse_select(chosen, anchor, 5, .true., .false.)
+        call check(count(chosen) == 2 .and. chosen(5) .and. anchor == 5, "Ctrl+click adds")
+        call browse_select(chosen, anchor, 3, .false., .true.)
+        call check(all(chosen .eqv. [.false., .false., .true., .true., .true., .false.]) .and. &
+            anchor == 5, "Shift+click chooses the range from the anchor")
+        call browse_select(chosen, anchor, 1, .true., .true.)
+        call check(count(chosen) == 5 .and. .not. chosen(6), "Ctrl+Shift+click adds the range")
+        call browse_select(chosen, anchor, 4, .true., .false.)
+        call check(.not. chosen(4) .and. anchor == 4, "Ctrl+click removes")
+    end subroutine test_select
+
+    function grey_jpeg_8x8() result(j)
+        !! As grey_jpeg, 8 x 8: one block "0 0" and six padding ones.
+        integer(int8), allocatable :: j(:)
+        integer :: one(16)
+        one = 0
+        one(1) = 1
+        j = b([255, 216, 255, 219, 0, 67, 0, [(1, j_ = 1, 64)], &
+            255, 192, 0, 11, 8, 0, 8, 0, 8, 1, 1, 17, 0, &
+            255, 196, 0, 20, 0, one, 0, &
+            255, 196, 0, 20, 16, one, 0, &
+            255, 218, 0, 8, 1, 1, 0, 0, 63, 0, &
+            63, 255, 217])
+    end function grey_jpeg_8x8
+
+    function grey_jpeg_tail() result(j)
+        !! grey_jpeg without its start marker.
+        integer(int8), allocatable :: j(:)
+        j = grey_jpeg()
+        j = j(3:)
+    end function grey_jpeg_tail
 
     function grey_jpeg() result(j)
         !! Baseline JPEG, 16 x 8, one grey component, quantisation all 1. The DC

@@ -2,7 +2,7 @@ program fortphoto
     !! Photo editor: select, crop, rotate, straighten, levels, colour, sharpen,
     !! resize, pen annotations, export and print with an exact preview.
     !!
-    !! fortphoto [--hold] [IMAGE]
+    !! fortphoto [--hold] [IMAGE | FOLDER]
     !!   --hold  queue print jobs held (release: lp -i JOB -H resume)
     use fortui, only: ui_run, ui_shutdown
     use fortui_backends, only: ui_init

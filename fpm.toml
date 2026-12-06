@@ -19,7 +19,7 @@ source-form = "free"
 cpp.suffixes = ["f90"]
 
 [dependencies]
-fortui = { git = "https://github.com/lazy-fortran/fortui.git", rev = "2534c6b478d96ee599e0a1d7e43160acd94ff4bf" }
+fortui = { git = "https://github.com/lazy-fortran/fortui.git", rev = "cd63016b41e1cf5444704bc0f9d74ff34bb9680e" }
 fortimg = { git = "https://github.com/lazy-fortran/fortimg.git", rev = "738942a2d16a288baee4c6d6db1779fc5c05363b" }
 fortink = { git = "https://github.com/lazy-fortran/fortink.git", rev = "1a61e4ddd9835355f51c47db69642a7145be4f83" }
 fortpix = { git = "https://github.com/lazy-fortran/fortpix.git", rev = "08c8ee773e8ed88d46f3a5733780e6a2e9589adc" }
