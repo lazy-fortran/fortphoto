@@ -4,13 +4,16 @@ module photo_app
     use iso_fortran_env, only: int8, int32, int64
     use iso_c_binding, only: c_double
     use fortui
-    use fortui_files, only: file_parent, file_name, file_home
+    use fortui_files, only: file_parent, file_name, file_home, file_join, file_is_directory
     use fortpix
     use fortink, only: ink_state_t, ink_reset, ink_sample
     use photo_image, only: image_t, image_load, image_load_bytes, image_shrink, image_glob
     use photo_edit
     use photo_export, only: export_photo
-    use photo_print, only: print_photo_set, print_view, print_hold, print_supported
+    use photo_print, only: print_photo_set, print_files_set, print_view, print_hold, &
+        print_supported
+    use photo_browse, only: browse_open, browse_view, browse_selected, browse_folder, &
+        BROWSE_GO_OPEN, BROWSE_GO_PRINT, BROWSE_GO_EDITOR
     implicit none
     private
     public :: app_setup, app_open_initial, app_frame
@@ -41,6 +44,8 @@ module photo_app
     real :: scale0 = 1.0, base_scale = 1.0
     integer :: base_steps = -1, shown_gen = 0, sel_gen = 0, stat
     logical :: base_dirty = .true., shown_dirty = .true., printing = .false., fitted = .false.
+    ! The folder view is shown; printing started from it returns to it.
+    logical :: browsing = .false., print_returns_to_browser = .false.
     type(canvas_view_t) :: view, hview
     integer :: tool = T_MOVE, panel_tab = 1, sel_mode_tab = 1, ratio_tab = 1, colour = 1
     ! Current selection, applied to the next tonal step.
@@ -77,7 +82,20 @@ contains
     end subroutine app_setup
 
     subroutine app_open_initial()
-        if (len(path) > 0) call open_photo(path)
+        character(len=:), allocatable :: start
+        if (len(path) > 0) then
+            if (.not. file_is_directory(path)) then
+                call open_photo(path)
+                return
+            end if
+            start = path
+            path = ""
+        else
+            start = file_join(file_home(), "Pictures")
+            if (.not. file_is_directory(start)) start = file_home()
+        end if
+        call browse_open(start)
+        browsing = .true.
     end subroutine app_open_initial
 
     subroutine app_frame()
@@ -116,7 +134,14 @@ contains
         if (printing) then
             leave = .false.
             call print_view(leave)
-            if (leave) printing = .false.
+            if (leave) then
+                printing = .false.
+                browsing = print_returns_to_browser
+            end if
+            return
+        end if
+        if (browsing) then
+            call browser_frame()
             return
         end if
         call shortcuts()
@@ -131,7 +156,35 @@ contains
         call split_end()
     end subroutine frame
 
+    subroutine browser_frame()
+        character(len=:), allocatable :: chosen(:)
+        select case (browse_view(doc, file_name(path)))
+        case (BROWSE_GO_OPEN)
+            call browse_selected(chosen)
+            if (size(chosen) == 0) return
+            call open_photo(trim(chosen(1)))
+            if (path /= trim(chosen(1))) return
+            ! Page Up and Page Down step through the selection.
+            if (size(chosen) > 1) files = chosen
+            browsing = .false.
+        case (BROWSE_GO_PRINT)
+            call browse_selected(chosen)
+            if (size(chosen) == 0 .or. .not. print_supported) return
+            call print_files_set(chosen)
+            printing = .true.
+            print_returns_to_browser = .true.
+        case (BROWSE_GO_EDITOR)
+            if (have_photo()) browsing = .false.
+        end select
+    end subroutine browser_frame
+
+    subroutine show_browser()
+        if (browse_folder() /= folder .or. len(browse_folder()) == 0) call browse_open(folder)
+        browsing = .true.
+    end subroutine show_browser
+
     subroutine shortcuts()
+        if (ui_shortcut("mod+b", label="Browse")) call show_browser()
         if (ui_shortcut("mod+o", label="Open")) &
             call file_dialog_open(chooser, "Open photo", folder, ".jpg,.jpeg,.png")
         if (ui_shortcut("mod+z", label="Undo")) call undo()
@@ -154,6 +207,13 @@ contains
     ! --- photos -------------------------------------------------------------------
 
     subroutine open_photo(p)
+        !! Open a photo; Page Up and Page Down then step through its folder.
+        character(*), intent(in) :: p
+        call load_photo(p)
+        if (path == p) call image_glob(folder, files)
+    end subroutine open_photo
+
+    subroutine load_photo(p)
         character(*), intent(in) :: p
         character(len=:), allocatable :: msg
         type(image_t) :: loaded
@@ -164,9 +224,8 @@ contains
         end if
         path = p
         folder = file_parent(p)
-        call image_glob(folder, files)
         call adopt(loaded)
-    end subroutine open_photo
+    end subroutine load_photo
 
     subroutine open_photo_bytes(bytes, name)
         integer(int8), intent(in) :: bytes(:)
@@ -209,7 +268,7 @@ contains
         if (n == 0) return
         do k = 1, n
             if (trim(files(k)) == trim(path) .or. trim(files(k)) == "./" // trim(path)) then
-                call open_photo(trim(files(modulo(k - 1 + dir, n) + 1)))
+                call load_photo(trim(files(modulo(k - 1 + dir, n) + 1)))
                 return
             end if
         end do
@@ -510,6 +569,7 @@ contains
 
     subroutine top_bar()
         call row_begin(6.0)
+        if (button("browse", "Browse")) call show_browser()
         call file_open_button("open", "Open...", chooser, "Open photo", folder, &
             ".jpg,.jpeg,.png")
         if (button("export-jpeg", "Export JPEG", enabled=have_photo())) call export("jpg")
@@ -1054,5 +1114,6 @@ contains
         call full_render(img)
         call print_photo_set(img, file_name(path))
         printing = .true.
+        print_returns_to_browser = .false.
     end subroutine start_print
 end module photo_app

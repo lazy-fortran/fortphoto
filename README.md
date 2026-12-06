@@ -4,6 +4,10 @@ fortphoto is a photo editor for the work before printing or publishing:
 selections, crop, rotate and straighten, levels, colour, sharpening, resizing,
 pen annotations, JPEG and PNG export, and printing with an exact preview.
 
+- **Folders.** Thumbnails of a folder's photos and subfolders. Choose photos
+  by click, Ctrl+click and Shift+click, then open, print or change them
+  together: the edits of the open photo, quarter turns, a flip, auto levels
+  and a size limit, saved as new files next to the photos.
 - **Edit list.** Every edit is a step applied to the original, so any step can
   be undone or redone, also from the History tab. The screen shows a preview
   of the steps; export and print render them at full resolution.
@@ -48,11 +52,17 @@ or `theme = classic` in `~/.config/fortui/config`.
 
 ```sh
 fortphoto photo.jpg          # or open one from the file manager: Open With
+fortphoto ~/Pictures/Trip    # the folder view; without an argument: ~/Pictures
 fortphoto --hold photo.jpg   # print jobs wait in the queue: lp -i JOB -H resume
 ```
 
-Page Up and Page Down step through the JPEG and PNG files in the photo's folder.
-Ctrl+O opens, Ctrl+Z and Ctrl+Shift+Z undo and redo, Ctrl+D deselects, Ctrl+P
+In the folder view, Folder... chooses another folder, double-click or Enter
+opens a photo, Backspace goes up, Ctrl+A chooses all photos and Ctrl+P prints
+the chosen ones, each on its own sheet. Thumbnails of camera JPEGs come from
+the preview stored in their EXIF data.
+
+Page Up and Page Down step through the chosen photos, or through the JPEG and
+PNG files in the photo's folder. Ctrl+B shows the folder view, Ctrl+O opens, Ctrl+Z and Ctrl+Shift+Z undo and redo, Ctrl+D deselects, Ctrl+P
 prints, Enter applies a crop and Escape cancels a gesture or the selection.
 
 ## Build and install

@@ -7,12 +7,13 @@ module photo_print
         print_result_t, print_printers, print_capabilities, print_page, &
         print_page_pixels, print_available, PRINT_OK, PWG_QUALITY_DRAFT, &
         PWG_QUALITY_NORMAL, PWG_QUALITY_HIGH
-    use photo_image, only: image_t, image_shrink
+    use photo_image, only: image_t, image_shrink, image_load
+    use fortui_files, only: file_name
     use photo_layout, only: layout_t, layout_compute, layout_render, rotate_cw, &
         layout_offset_by, MODE_FILL, MODE_FIT
     implicit none
     private
-    public :: print_photo_set, print_view, print_hold, print_supported
+    public :: print_photo_set, print_files_set, print_view, print_hold, print_supported
 
     logical, parameter :: print_supported = .true.
 
@@ -38,11 +39,63 @@ module photo_print
     logical :: dirty = .true., print_hold = .false., printers_asked = .false.
     real :: ox = 0.0, oy = 0.0, preview_scale = 1.0, cw = 0.0, ch = 0.0
     real :: sheet_x = 0.0, sheet_y = 0.0, sheet_scale = 1.0
+    ! Photos printed from files, one sheet each with its own placement; the
+    ! one shown is `current`. `sending` > 0 is the next one to send.
+    character(len=:), allocatable :: queue(:)
+    real, allocatable :: queue_ox(:), queue_oy(:)
+    integer, allocatable :: queue_zoom(:)
+    integer :: current = 0, sending = 0, sent = 0
+    logical :: last_sent = .false.
 
 contains
 
     subroutine print_photo_set(rgb, name)
         !! The image to print, as edited, and the job title.
+        integer(int8), intent(in) :: rgb(:, :, :)
+        character(*), intent(in) :: name
+        if (allocated(queue)) deallocate(queue)
+        current = 0
+        sending = 0
+        call show_photo(rgb, name)
+    end subroutine print_photo_set
+
+    subroutine print_files_set(paths)
+        !! Photo files to print, one sheet each, all with the same paper and
+        !! quality; the placement can differ per photo.
+        character(*), intent(in) :: paths(:)
+        if (size(paths) == 0) return
+        queue = paths
+        queue_ox = spread(0.0, 1, size(paths))
+        queue_oy = queue_ox
+        queue_zoom = spread(100, 1, size(paths))
+        sending = 0
+        current = 0
+        call show_queued(1)
+    end subroutine print_files_set
+
+    subroutine show_queued(k)
+        !! Keep the placement of the photo shown and show photo k of the queue.
+        integer, intent(in) :: k
+        type(image_t) :: loaded
+        character(len=:), allocatable :: msg
+        if (current > 0) then
+            queue_ox(current) = ox
+            queue_oy(current) = oy
+            queue_zoom(current) = zoom_pct
+        end if
+        call image_load(trim(queue(k)), loaded, msg)
+        current = k
+        if (len(msg) > 0) then
+            status = file_name(trim(queue(k))) // ": " // msg
+            return
+        end if
+        call show_photo(loaded%rgb, file_name(trim(queue(k))))
+        ox = queue_ox(k)
+        oy = queue_oy(k)
+        zoom_pct = queue_zoom(k)
+    end subroutine show_queued
+
+    subroutine show_photo(rgb, name)
         integer(int8), intent(in) :: rgb(:, :, :)
         character(*), intent(in) :: name
         photo%width = size(rgb, 2)
@@ -57,7 +110,7 @@ contains
         zoom_pct = 100
         dirty = .true.
         if (.not. allocated(caps%media)) call preview_paper()
-    end subroutine print_photo_set
+    end subroutine show_photo
 
     subroutine print_view(leave)
         !! One frame of the dialog; `leave` becomes true to return to editing.
@@ -68,7 +121,8 @@ contains
             printers_asked = .true.
             dirty = .true.
         end if
-        if (ui_key_pressed(KEY_ESCAPE)) leave = .true.
+        if (ui_key_pressed(KEY_ESCAPE) .and. sending == 0) leave = .true.
+        if (sending > 0) call send_next()
         if (dirty) call relayout()
         call split_begin("print", first=PANEL_W, gap=12.0)
         call sidebar(leave)
@@ -331,7 +385,7 @@ contains
 
         call column_begin(6.0)
         call row_begin(6.0)
-        if (button("back", "Back to editing")) leave = .true.
+        if (button("back", "Back")) leave = .true.
         call text("Print", style=UI_TITLE)
         call row_end()
         call text(title // ", " // ui_str(photo%width) // " x " // ui_str(photo%height) // &
@@ -371,14 +425,17 @@ contains
             if (slider("zoom", 100, 200, zoom_pct, width=PANEL_W - 8.0)) dirty = .true.
         end if
         if (photo%width > 0 .and. paper > 0) call placement_facts()
+        if (allocated(queue)) then
+            if (size(queue) > 1) call queue_controls()
+        end if
 
         if (print_available() .and. size(printers) > 0) then
             call text("Print quality", style=UI_HEADING)
             if (tabs("quality", [character(8) :: "Draft", "Normal", "High"], &
                 quality_tab)) continue
             call row_begin(6.0)
-            if (button("print", "Print", width=96.0, emphasis=UI_EMPHASIS_PRIMARY, &
-                enabled=photo%width > 0 .and. paper > 0)) call print_photo()
+            if (button("print", print_label(), width=120.0, emphasis=UI_EMPHASIS_PRIMARY, &
+                enabled=photo%width > 0 .and. paper > 0 .and. sending == 0)) call start_sending()
             if (button("fewer", "-", width=32.0)) copies = max(1, copies - 1)
             if (button("more", "+", width=32.0)) copies = min(99, copies + 1)
             call text(ui_str(copies) // merge(" copy  ", " copies", copies == 1))
@@ -387,6 +444,57 @@ contains
         if (len(status) > 0) call text(status, width=PANEL_W - 8.0)
         call column_end()
     end subroutine sidebar
+
+    function print_label() result(t)
+        character(len=:), allocatable :: t
+        t = "Print"
+        if (allocated(queue)) then
+            if (size(queue) > 1) t = "Print " // ui_str(size(queue)) // " photos"
+        end if
+    end function print_label
+
+    subroutine queue_controls()
+        integer :: k
+        k = current
+        call row_begin(6.0)
+        if (button("prev", "<", width=32.0, enabled=current > 1 .and. sending == 0)) k = current - 1
+        if (button("next", ">", width=32.0, enabled=current < size(queue) .and. sending == 0)) &
+            k = current + 1
+        call text("Photo " // ui_str(current) // " of " // ui_str(size(queue)) // &
+            ", each on its own sheet", style=UI_CAPTION)
+        call row_end()
+        if (k /= current) call show_queued(k)
+    end subroutine queue_controls
+
+    subroutine start_sending()
+        if (.not. allocated(queue)) then
+            call print_photo()
+            return
+        end if
+        sending = 1
+        sent = 0
+        call ui_request_frame()
+    end subroutine start_sending
+
+    subroutine send_next()
+        !! One photo of the queue per frame, so the window keeps answering.
+        integer :: back
+        back = current
+        if (sending /= current) call show_queued(sending)
+        call relayout()
+        call print_photo()
+        if (last_sent) sent = sent + 1
+        sending = sending + 1
+        if (sending > size(queue)) then
+            sending = 0
+            status = ui_str(sent) // " of " // ui_str(size(queue)) // " photos sent. " // status
+            if (back /= current) call show_queued(back)
+        else
+            status = "Sending photo " // ui_str(sending) // " of " // ui_str(size(queue)) // "..."
+        end if
+        dirty = .true.
+        call ui_request_frame()
+    end subroutine send_next
 
     subroutine ink_levels()
         integer :: k
@@ -548,6 +656,7 @@ contains
         job%copies = copies
         job%hold = print_hold
         call print_page(job, page, caps%dpi, res)
+        last_sent = res%status == PRINT_OK
         if (res%status == PRINT_OK) then
             status = "Sent as job " // ui_str(res%job_id)
             if (print_hold) status = "Job " // ui_str(res%job_id) // " held: lp -i " // &
