@@ -19,10 +19,10 @@ source-form = "free"
 cpp.suffixes = ["f90"]
 
 [dependencies]
-fortui = { git = "https://github.com/lazy-fortran/fortui.git", rev = "d4ef8d980a65bcad4ff19069a32f290aef83b196" }
+fortui = { git = "https://github.com/lazy-fortran/fortui.git", rev = "2534c6b478d96ee599e0a1d7e43160acd94ff4bf" }
 fortimg = { git = "https://github.com/lazy-fortran/fortimg.git", rev = "738942a2d16a288baee4c6d6db1779fc5c05363b" }
 fortink = { git = "https://github.com/lazy-fortran/fortink.git", rev = "1a61e4ddd9835355f51c47db69642a7145be4f83" }
-fortpix = { git = "https://github.com/lazy-fortran/fortpix.git", rev = "d56ed2881545dc1d8b3988f1a2a7f7cf844b1dcb" }
+fortpix = { git = "https://github.com/lazy-fortran/fortpix.git", rev = "08c8ee773e8ed88d46f3a5733780e6a2e9589adc" }
 
 [features]
 platform.macos.preprocess.cpp.macros = ["__APPLE__"]
