@@ -336,11 +336,13 @@ contains
             if (size(rgba, 1) /= size(img, 2) .or. size(rgba, 2) /= size(img, 3)) deallocate(rgba)
         end if
         if (.not. allocated(rgba)) allocate(rgba(size(img, 2), size(img, 3)))
+        !$omp parallel do private(x)
         do y = 1, size(img, 3)
             do x = 1, size(img, 2)
                 rgba(x, y) = ui_rgba(u8(img(1, x, y)), u8(img(2, x, y)), u8(img(3, x, y)))
             end do
         end do
+        !$omp end parallel do
     end subroutine pack_rgba
 
     ! --- selection ----------------------------------------------------------------
