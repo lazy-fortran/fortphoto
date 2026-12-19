@@ -4,7 +4,7 @@ module photo_print
     use iso_fortran_env, only: int8
     implicit none
     private
-    public :: print_photo_set, print_view, print_hold, print_supported
+    public :: print_photo_set, print_files_set, print_view, print_hold, print_supported
     logical :: print_hold = .false.
     logical, parameter :: print_supported = .false.
 contains
@@ -13,6 +13,10 @@ contains
         character(*), intent(in) :: name
         if (size(rgb) < 0 .or. len(name) < 0) continue
     end subroutine print_photo_set
+    subroutine print_files_set(paths)
+        character(*), intent(in) :: paths(:)
+        if (size(paths) < 0) continue
+    end subroutine print_files_set
     subroutine print_view(leave)
         logical, intent(inout) :: leave
         leave = .true.

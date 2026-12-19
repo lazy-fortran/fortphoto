@@ -19,9 +19,11 @@ for f in "$zip/src/fortzip_tables.f90" "$zip/src/fortzip_checksum.f90" "$zip/src
     "$img/src/fortimg_png.f90" "$img/src/fortimg_jpeg.f90" "$img/src/fortimg_jpeg_encode.f90" \
     "$img/src/fortimg.f90" "$pix/src/fortpix_base.f90" "$pix/src/fortpix_geometry.f90" \
     "$pix/src/fortpix_tone.f90" "$pix/src/fortpix_filter.f90" "$pix/src/fortpix_select.f90" \
-    "$pix/src/fortpix_draw.f90" "$pix/src/fortpix.f90" "$ink/src/generated/ink_filter_leaf.f90" \
+    "$pix/src/fortpix_draw.f90" "$pix/src/fortpix_document.f90" "$pix/src/fortpix.f90" \
+    "$ink/src/generated/ink_filter_leaf.f90" \
     "$ink/src/fortink.f90" "$root/src/photo_image.f90" "$root/src/photo_edit.f90" \
-    "$root/src/photo_export.f90" "$root/web/photo_print.f90" "$root/src/photo_app.f90"; do
+    "$root/src/photo_export.f90" "$root/web/photo_print.f90" "$root/src/photo_batch.f90" "$root/src/photo_browse.f90" \
+    "$root/src/photo_app.f90"; do
     sources="$sources $f"
 done
 export FORTUI_WEB_SOURCES="$sources"

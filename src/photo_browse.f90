@@ -140,15 +140,23 @@ contains
         integer :: n
         n = count(chosen)
         call row_begin(6.0)
-        call folder_open_button("folder", "Folder...", chooser, "Open folder", folder)
-        if (button("up", "Up", enabled=file_parent(folder) /= folder)) &
-            call browse_open(file_parent(folder))
-        if (button("open", "Open", enabled=cursor > 0)) action = BROWSE_GO_OPEN
-        if (button("print", merge("Print selected...", "Print...         ", n > 0), &
-            enabled=cursor > 0)) action = BROWSE_GO_PRINT
-        if (button("all", "Select all", enabled=size(photos) > 0)) chosen = .true.
-        if (button("none", "Select none", enabled=n > 0)) chosen = .false.
-        if (button("editor", "Editor")) action = BROWSE_GO_EDITOR
+        call toolbar_begin("toolbar")
+        call folder_open_button("folder", "Open folder", chooser, "Open folder", folder, icon="folder")
+        if (tool_button("up", "Up one folder", "go-up", enabled=file_parent(folder) /= folder, &
+            shortcut="alt+ArrowUp")) call browse_open(file_parent(folder))
+        call toolbar_separator()
+        if (tool_button("open", "Open in the editor", "document-open", enabled=cursor > 0)) &
+            action = BROWSE_GO_OPEN
+        if (tool_button("print", merge("Print selected", "Print         ", n > 0), "document-print", &
+            enabled=cursor > 0, shortcut="mod+p")) action = BROWSE_GO_PRINT
+        call toolbar_separator()
+        if (tool_button("all", "Select all", "edit-select-all", enabled=size(photos) > 0, &
+            shortcut="mod+a")) chosen = .true.
+        if (tool_button("none", "Select none", "edit-clear", enabled=n > 0, shortcut="mod+d")) &
+            chosen = .false.
+        call toolbar_separator()
+        if (tool_button("editor", "Editor", "image-x-generic")) action = BROWSE_GO_EDITOR
+        call toolbar_end()
         if (len(status) > 0) then
             call text(status, tone=UI_TONE_ATTENTION, ellipsis=.true.)
         else
