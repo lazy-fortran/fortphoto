@@ -20,11 +20,14 @@ module photo_app
 
 
     integer, parameter :: PROXY = 2048
-    real, parameter :: TOOLS_W = 104.0, PANEL_W = 300.0, MM_PER_PX = 25.4 / 96.0
+    real, parameter :: TOOLS_W = 36.0, PANEL_W = 300.0, MM_PER_PX = 25.4 / 96.0
     integer, parameter :: T_MOVE = 1, T_RECT = 2, T_ELLIPSE = 3, T_LASSO = 4, T_WAND = 5, &
         T_CROP = 6, T_PEN = 7, T_WHITE = 8
-    character(len=*), parameter :: TOOL_NAMES(8) = [character(len=9) :: "Move", "Rectangle", &
-        "Ellipse", "Lasso", "Wand", "Crop", "Pen", "White"]
+    character(len=*), parameter :: TOOL_NAMES(8) = [character(len=13) :: "Move", "Rectangle", &
+        "Ellipse", "Lasso", "Magic wand", "Crop", "Pen", "White balance"]
+    character(len=*), parameter :: TOOL_ICONS(8) = [character(len=18) :: "transform-move", &
+        "select-rectangular", "select-ellipse", "select-lasso", "select-magic-wand", "image-crop", &
+        "draw-freehand", "color-picker"]
     integer, parameter :: PALETTE(3, 6) = reshape([0, 0, 0, 26, 86, 196, 211, 47, 47, &
         46, 125, 50, 239, 108, 0, 123, 31, 162], [3, 6])
     character(len=*), parameter :: COLOUR_NAMES(6) = [character(len=6) :: "Black", "Blue", &
@@ -184,13 +187,7 @@ contains
     end subroutine show_browser
 
     subroutine shortcuts()
-        if (ui_shortcut("mod+b", label="Browse")) call show_browser()
-        if (ui_shortcut("mod+o", label="Open")) &
-            call file_dialog_open(chooser, "Open photo", folder, ".jpg,.jpeg,.png")
-        if (ui_shortcut("mod+z", label="Undo")) call undo()
-        if (ui_shortcut("mod+shift+z", label="Redo")) call redo()
-        if (ui_shortcut("mod+p", label="Print")) call start_print()
-        if (ui_shortcut("mod+d", label="Deselect")) call deselect()
+        ! the menu bar's items take their own shortcuts
         if (ui_key_pressed(KEY_ESCAPE)) then
             if (gesture .or. crop_set) then
                 gesture = .false.
@@ -568,21 +565,31 @@ contains
     ! --- top bar and tools --------------------------------------------------------
 
     subroutine top_bar()
+        call menus()
         call row_begin(6.0)
-        if (button("browse", "Browse")) call show_browser()
-        call file_open_button("open", "Open...", chooser, "Open photo", folder, &
-            ".jpg,.jpeg,.png")
-        if (button("export-jpeg", "Export JPEG", enabled=have_photo())) call export("jpg")
-        if (button("export-png", "Export PNG", enabled=have_photo())) call export("png")
-        if (button("print", "Print...", enabled=have_photo() .and. print_supported)) call start_print()
-        if (button("undo", "Undo", enabled=doc%active > 0)) call undo()
-        if (button("redo", "Redo", enabled=doc%active < doc%count)) call redo()
-        if (button("left", "Rotate left", enabled=have_photo())) call turn(-1)
-        if (button("right", "Rotate right", enabled=have_photo())) call turn(1)
-        if (button("fliph", "Flip H", enabled=have_photo())) call flip(.true.)
-        if (button("flipv", "Flip V", enabled=have_photo())) call flip(.false.)
-        if (button("fit", "Fit", enabled=have_photo())) fitted = .false.
-        if (button("actual", "100%", enabled=have_photo())) call zoom_actual()
+        call toolbar_begin("toolbar")
+        if (tool_button("browse", "Browse", "folder", shortcut="mod+b")) call show_browser()
+        call file_open_button("open", "Open", chooser, "Open photo", folder, ".jpg,.jpeg,.png", &
+            icon="document-open")
+        if (tool_button("export-jpeg", "Export JPEG", "document-export", enabled=have_photo())) &
+            call export("jpg")
+        if (tool_button("print", "Print", "document-print", enabled=have_photo() .and. print_supported, &
+            shortcut="mod+p")) call start_print()
+        call toolbar_separator()
+        if (tool_button("undo", "Undo", "edit-undo", enabled=doc%active > 0, shortcut="mod+z")) call undo()
+        if (tool_button("redo", "Redo", "edit-redo", enabled=doc%active < doc%count, &
+            shortcut="mod+shift+z")) call redo()
+        call toolbar_separator()
+        if (tool_button("left", "Rotate left", "object-rotate-left", enabled=have_photo())) call turn(-1)
+        if (tool_button("right", "Rotate right", "object-rotate-right", enabled=have_photo())) call turn(1)
+        if (tool_button("fliph", "Flip horizontally", "object-flip-horizontal", enabled=have_photo())) &
+            call flip(.true.)
+        if (tool_button("flipv", "Flip vertically", "object-flip-vertical", enabled=have_photo())) &
+            call flip(.false.)
+        call toolbar_separator()
+        if (tool_button("fit", "Fit to window", "zoom-fit-best", enabled=have_photo())) fitted = .false.
+        if (tool_button("actual", "Actual size", "zoom-original", enabled=have_photo())) call zoom_actual()
+        call toolbar_end()
         if (len(status) > 0) then
             call text(status, tone=UI_TONE_ATTENTION, ellipsis=.true.)
         else if (len(path) > 0) then
@@ -591,11 +598,47 @@ contains
         call row_end()
     end subroutine top_bar
 
+    subroutine menus()
+        !! Every command with its shortcut; the toolbar repeats the frequent ones.
+        call menu_bar_begin("menubar")
+        call menu_begin("&File")
+        if (menu_item("&Browse", shortcut="mod+b", icon="folder")) call show_browser()
+        if (menu_item("&Open...", shortcut="mod+o", icon="document-open")) &
+            call file_dialog_open(chooser, "Open photo", folder, ".jpg,.jpeg,.png")
+        call menu_separator()
+        if (menu_item("Export &JPEG", icon="document-export", enabled=have_photo())) call export("jpg")
+        if (menu_item("Export P&NG", enabled=have_photo())) call export("png")
+        call menu_separator()
+        if (menu_item("&Print...", shortcut="mod+p", icon="document-print", &
+            enabled=have_photo() .and. print_supported)) call start_print()
+        call menu_end()
+        call menu_begin("&Edit")
+        if (menu_item("&Undo", shortcut="mod+z", icon="edit-undo", enabled=doc%active > 0)) call undo()
+        if (menu_item("&Redo", shortcut="mod+shift+z", icon="edit-redo", enabled=doc%active < doc%count)) &
+            call redo()
+        call menu_separator()
+        if (menu_item("&Deselect", shortcut="mod+d", enabled=allocated(sel_mask))) call deselect()
+        call menu_end()
+        call menu_begin("&Image")
+        if (menu_item("Rotate &left", icon="object-rotate-left", enabled=have_photo())) call turn(-1)
+        if (menu_item("Rotate &right", icon="object-rotate-right", enabled=have_photo())) call turn(1)
+        if (menu_item("Flip &horizontally", icon="object-flip-horizontal", enabled=have_photo())) &
+            call flip(.true.)
+        if (menu_item("Flip &vertically", icon="object-flip-vertical", enabled=have_photo())) &
+            call flip(.false.)
+        call menu_end()
+        call menu_begin("&View")
+        if (menu_item("&Fit to window", icon="zoom-fit-best", enabled=have_photo())) fitted = .false.
+        if (menu_item("&Actual size", icon="zoom-original", enabled=have_photo())) call zoom_actual()
+        call menu_end()
+        call menu_bar_end()
+    end subroutine menus
+
     subroutine tools()
         integer :: k
-        call column_begin(4.0)
+        call column_begin(2.0)
         do k = 1, size(TOOL_NAMES)
-            if (button("tool", trim(TOOL_NAMES(k)), key=k, width=TOOLS_W - 4.0, &
+            if (tool_button("tool", trim(TOOL_NAMES(k)), trim(TOOL_ICONS(k)), key=k, &
                 pressed=tool == k)) then
                 if (tool == T_CROP .and. k /= T_CROP) crop_set = .false.
                 tool = k

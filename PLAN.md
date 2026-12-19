@@ -9,6 +9,11 @@ Depends on FortUI U1 and U2.
 
 - [ ] Every action a FortUI command with an icon, shown as a toolbar and menu
       bar in classic and as a command bar in Fluent, instead of text buttons.
+      Delivered: the editor's menu bar (File, Edit, Image, View with icons
+      and shortcuts), its toolbar and tool column, and the browser's toolbar,
+      with Chicago95 or Fluent UI System Icons where installed. The side
+      panel's actions (Apply, Reset, Crop) stay buttons with labels. Open:
+      Chris's review of the gallery.
 
 Acceptance: the gallery of fortphoto's windows in classic, fluent and
 fluent-dark, reviewed by Chris.
